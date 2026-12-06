@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Will you be my Valentine?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   الأساسيات
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; overflow-x: hidden; }
+
+body {
+  background: #fff;
+  font-family: 'Baloo 2', 'Segoe UI Emoji', 'Apple Color Emoji',
+               'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+:root {
+  /* مسافة المشي: بسيطة عشان الدبدوب ميدخلش جوّاها */
+  --walk-distance: min(80px, 20vw);
+  --glow-size: 320px;
+}
+
+/* ============================================================
+   الشريط الأسود
+   ============================================================ */
+.topbar {
+  position: fixed; top: 0; left: 0; right: 0;
+  height: 62px;
+  background: #111; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  gap: 10px;
+  font-size: clamp(15px, 4vw, 22px);
+  font-weight: 800;
+  letter-spacing: .5px;
+  z-index: 200;
+  box-shadow: 0 3px 16px rgba(0,0,0,.25);
+}
+.topbar .heart-svg { width: 1.15em; height: 1.15em; flex-shrink: 0; }
+
+/* ============================================================
+   المشاهد
+   ============================================================ */
+.stage { position: relative; width: 100%; min-height: 100vh; min-height: 100svh; }
+
+.scene {
+  display: none;
+  min-height: 100vh; min-height: 100svh;
+  padding: 92px 20px 46px;
+  flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: 14px;
+}
+.scene.active { display: flex; animation: fadeIn .7s ease both; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* ============================================================
+   الدبدوب — الحركات الأساسية
+   ============================================================ */
+.bear-svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+.bear-svg .shadow {
+  transform-box: fill-box; transform-origin: center;
+  animation: shadowPulse 2.8s ease-in-out infinite;
+}
+@keyframes shadowPulse {
+  0%,100% { transform: scale(1); opacity: .14; }
+  50%     { transform: scale(.9); opacity: .20; }
+}
+
+.bear-svg .body-group {
+  transform-box: fill-box; transform-origin: center;
+  animation: breathe 2.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,100% { transform: scale(1,1); }
+  50%     { transform: scale(1.025,.975); }
+}
+
+.bear-svg .head-group {
+  transform-box: fill-box; transform-origin: 50% 100%;
+  animation: headBob 3.2s ease-in-out infinite;
+}
+@keyframes headBob {
+  0%,100% { transform: rotate(-2deg) translateY(0); }
+  50%     { transform: rotate(2deg)  translateY(-2px); }
+}
+
+.bear-svg .ear-left, .bear-svg .ear-right {
+  transform-box: fill-box; transform-origin: center;
+}
+.bear-svg .ear-left  { animation: earL 3s ease-in-out infinite; }
+.bear-svg .ear-right { animation: earR 3s ease-in-out infinite; }
+@keyframes earL { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(6deg); } }
+@keyframes earR { 0%,100% { transform: rotate(4deg);  } 50% { transform: rotate(-6deg); } }
+
+.bear-svg .eye {
+  transform-box: fill-box; transform-origin: center;
+  animation: blink 4.4s ease-in-out infinite;
+}
+@keyframes blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  94%           { transform: scaleY(.06); }
+}
+
+.bear-svg .cheek {
+  transform-box: fill-box; transform-origin: center;
+  animation: cheekPulse 2.4s ease-in-out infinite;
+}
+@keyframes cheekPulse {
+  0%,100% { transform: scale(1);   opacity: .70; }
+  50%     { transform: scale(1.1); opacity: .95; }
+}
+
+.bear-svg .arm { transform-box: fill-box; transform-origin: 50% 12%; }
+.bear-svg .arm-left  { animation: armL 3.4s ease-in-out infinite; }
+.bear-svg .arm-right { animation: armR 3.4s ease-in-out infinite; animation-delay: -.4s; }
+@keyframes armL { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes armR { 0%,100% { transform: rotate(4deg);  } 50% { transform: rotate(-4deg); } }
+
+.bear-svg .bow {
+  transform-box: fill-box; transform-origin: center;
+  animation: bowWiggle 3s ease-in-out infinite;
+}
+@keyframes bowWiggle {
+  0%,100% { transform: rotate(-3deg); }
+  50%     { transform: rotate(3deg); }
+}
+
+/* ============================================================
+   ⭐ الوجوه — الإصلاح الأساسي ⭐
+   ============================================================
+   الوجه المحايد (neutral) ظاهر افتراضيًا.
+   بس الوجوه التانية (happy / sad) والدموع والقلوب مخفية.
+   كلاسات الحالة (mood-happy / mood-sad / always-happy) هي اللي
+   بتتحكم في إظهار الوجه المناسب.
+   ============================================================ */
+.bear-svg .face-happy,
+.bear-svg .face-sad,
+.bear-svg .tears,
+.bear-svg .hearts-around {
+  opacity: 0;
+  transition: opacity .35s ease;
+}
+.bear-svg .face-neutral {
+  opacity: 1;
+  transition: opacity .35s ease;
+}
+
+/* حالة الفرح */
+.mood-happy .face-neutral { opacity: 0; }
+.mood-happy .face-sad     { opacity: 0; }
+.mood-happy .face-happy   { opacity: 1; }
+.mood-happy .hearts-around { opacity: 1; }
+
+/* حالة الحزن */
+.mood-sad .face-neutral { opacity: 0; }
+.mood-sad .face-happy   { opacity: 0; }
+.mood-sad .face-sad     { opacity: 1; }
+.mood-sad .tears        { opacity: 1; }
+
+/* دايمًا فرحان (للمشهد الثاني) */
+.always-happy .face-neutral { opacity: 0; }
+.always-happy .face-happy   { opacity: 1; }
+.always-happy .hearts-around { opacity: 1; }
+
+/* رعشة الراس لما يحزن */
+.mood-sad .head-group {
+  animation: sadShake 1.7s ease-in-out infinite !important;
+}
+@keyframes sadShake {
+  0%,100% { transform: rotate(0deg) translateY(0); }
+  25%     { transform: rotate(-4deg) translateY(2px); }
+  75%     { transform: rotate(4deg)  translateY(2px); }
+}
+.mood-sad .arm-right {
+  animation: none !important;
+  transform: rotate(-58deg) translate(-6px, -26px) !important;
+  transition: transform .5s cubic-bezier(.34,1.4,.64,1);
+}
+.mood-sad .arm-left {
+  animation: none !important;
+  transform: rotate(4deg) !important;
+}
+
+/* دمعة بتنزل */
+.bear-svg .tear-drop {
+  animation: tearFall 1.4s ease-in infinite;
+}
+@keyframes tearFall {
+  0%   { transform: translateY(0);    opacity: 0; }
+  20%  { opacity: 1; }
+  100% { transform: translateY(35px); opacity: 0; }
+}
+
+/* ============================================================
+   شاشة السؤال
+   ============================================================ */
+#questionBear { width: clamp(165px, 44vw, 230px); margin-bottom: 6px; }
+
+.question {
+  margin: 0;
+  font-size: clamp(22px, 6.2vw, 38px);
+  font-weight: 800;
+  color: #2b2b2b;
+  line-height: 1.3;
+  max-width: 620px;
+}
+
+.btn-row {
+  display: flex; flex-wrap: wrap;
+  align-items: center; justify-content: center;
+  gap: 22px;
+  margin-top: 14px;
+  min-height: 78px;
+}
+
+/* ============================================================
+   الأزرار
+   ============================================================ */
+.btn {
+  border: none; border-radius: 999px;
+  padding: 15px 40px;
+  font-family: inherit;
+  font-size: clamp(17px, 4.2vw, 21px);
+  font-weight: 800;
+  color: #fff;
+  cursor: pointer;
+  user-select: none; -webkit-user-select: none;
+  white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  transition: transform .3s cubic-bezier(.34,1.56,.64,1),
+              box-shadow .25s ease,
+              left .35s cubic-bezier(.34,1.4,.64,1),
+              top  .35s cubic-bezier(.34,1.4,.64,1),
+              padding .28s ease,
+              font-size .28s ease;
+}
+.btn svg { width: 1.1em; height: 1.1em; }
+
+.btn-yes {
+  background: linear-gradient(180deg, #4fd97e, #2eb85f);
+  box-shadow: 0 6px 0 #1e8f48, 0 12px 26px rgba(46,184,95,.38);
+}
+.btn-yes:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 6px 0 #1e8f48, 0 14px 32px rgba(46,184,95,.55), 0 0 22px rgba(62,196,109,.6);
+}
+
+.btn-no {
+  background: linear-gradient(180deg, #ff7488, #e63b53);
+  box-shadow: 0 6px 0 #b32a3d, 0 12px 26px rgba(230,59,83,.32);
+  max-width: 92vw;
+}
+.btn-no.escaped { position: fixed; margin: 0; z-index: 60; width: auto !important; }
+
+@keyframes noPop {
+  0%   { transform: scale(1)    rotate(0deg); }
+  40%  { transform: scale(.86)  rotate(-7deg); }
+  70%  { transform: scale(1.06) rotate(5deg); }
+  100% { transform: scale(1)    rotate(0deg); }
+}
+@keyframes yesPulse {
+  0%   { box-shadow: 0 6px 0 #1e8f48, 0 12px 26px rgba(46,184,95,.38); }
+  50%  { box-shadow: 0 6px 0 #1e8f48, 0 12px 42px rgba(46,184,95,.75), 0 0 30px rgba(62,196,109,.9); }
+  100% { box-shadow: 0 6px 0 #1e8f48, 0 12px 26px rgba(46,184,95,.38); }
+}
+
+/* ============================================================
+   مشهد الحضن
+   ============================================================ */
+.hug-stage {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  height: clamp(300px, 78vw, 400px);
+  display: flex; align-items: center; justify-content: center;
+}
+
+.hug-stage::before {
+  content: '';
+  position: absolute;
+  left: 50%; top: 55%;
+  width:  var(--glow-size);
+  height: var(--glow-size);
+  margin: calc(var(--glow-size) / -2) 0 0 calc(var(--glow-size) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,143,177,.42), rgba(255,143,177,0) 70%);
+  opacity: 0;
+  transition: opacity 1s ease;
+  z-index: 0; pointer-events: none;
+}
+.hug-stage.hug::before { opacity: 1; animation: glowPulse 2.6s ease-in-out infinite; }
+@keyframes glowPulse {
+  0%,100% { transform: scale(1);    opacity: .85; }
+  50%     { transform: scale(1.14); opacity: 1;   }
+}
+
+/* ============================================================
+   الفون
+   ============================================================ */
+.phone {
+  position: absolute;
+  left: 28%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 130px;
+  height: 240px;
+  border: 5px solid #1a1a1a;
+  border-radius: 24px;
+  background: #2a2a2a;
+  z-index: 2;
+  box-shadow: 0 12px 32px rgba(0,0,0,.18), inset 0 0 0 2px #444;
+  overflow: hidden;
+}
+.phone::before {
+  content: '';
+  position: absolute;
+  top: 8px; left: 50%;
+  transform: translateX(-50%);
+  width: 38px; height: 5px;
+  background: #1a1a1a;
+  border-radius: 3px;
+  z-index: 3;
+}
+.phone::after {
+  content: '';
+  position: absolute;
+  inset: 18px 6px 22px 6px;
+  background: linear-gradient(160deg, #ffeaf0, #ffd0e0);
+  border-radius: 14px;
+  z-index: 2;
+  box-shadow: inset 0 0 12px rgba(255,143,177,.4);
+}
+@media (max-width: 420px) {
+  .phone { width: 105px; height: 195px; }
+}
+
+/* ============================================================
+   مكان الدباديب في مشهد الحضن
+   ============================================================ */
+.bear-slot {
+  position: absolute;
+  top: 50%;
+  width: clamp(105px, 29vw, 145px);
+  transform: translate(-50%, -50%);
+}
+.bear-slot .mover {
+  width: 100%;
+  display: block;
+  will-change: transform, opacity;
+}
+
+/* ---- الدبدوبة (بيضاء) — بتظهر الأول ---- */
+.bear-slot.girl {
+  left: 68%;
+  z-index: 4;
+}
+.bear-slot.girl .mover {
+  opacity: 0;
+  transform: translateY(25px) scale(.85);
+  transform-origin: center bottom;
+  transition: opacity .7s ease, transform .8s cubic-bezier(.34,1.4,.64,1);
+}
+.bear-slot.girl.shown .mover {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.bear-slot.girl.hugging .mover {
+  transform: translateY(0) scale(1) rotate(-8deg);
+  transform-origin: 60% 100%;
+}
+/* ⭐ الدبدوبة تفضل فوق وقت الحضن عشان تبان */
+.bear-slot.girl.hugging { z-index: 6; }
+
+/* ---- الدبدوب (بني) — بيطلع من الفون ---- */
+.bear-slot.boy {
+  left: 28%;
+  z-index: 5;
+}
+.bear-slot.boy .mover {
+  opacity: 0;
+  transform: scale(.22) translateY(45px);
+  transform-origin: center bottom;
+  transition: opacity .6s ease,
+              transform 1.3s cubic-bezier(.34,1.4,.64,1);
+}
+.bear-slot.boy.out .mover {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+/* ⭐ مسافة المشي صغيرة عشان ميدخلش جوّاها */
+.bear-slot.boy.walking .mover {
+  transform: scale(1) translateX(var(--walk-distance));
+}
+.bear-slot.boy.hugging .mover {
+  transform: scale(1) translateX(var(--walk-distance)) rotate(8deg);
+  transform-origin: 40% 100%;
+}
+/* ⭐ وقت الحضن ننزل بالدبدوب تحت الدبدوبة عشان وشها يبان */
+.bear-slot.boy.hugging { z-index: 5; }
+
+/* مشي الدبدوب */
+.bear-slot.boy.walking .bear-svg {
+  animation: walkBob .6s ease-in-out infinite;
+}
+@keyframes walkBob {
+  0%,100% { transform: translateY(0)    rotate(-2deg); }
+  50%     { transform: translateY(-6px) rotate(2deg);  }
+}
+.bear-slot.boy.walking .leg-left  {
+  animation: legStep .6s ease-in-out infinite;
+  transform-box: fill-box; transform-origin: 50% 0;
+}
+.bear-slot.boy.walking .leg-right {
+  animation: legStep .6s ease-in-out infinite reverse;
+  transform-box: fill-box; transform-origin: 50% 0;
+}
+@keyframes legStep {
+  0%,100% { transform: translateY(0) rotate(0deg); }
+  50%     { transform: translateY(-6px) rotate(-12deg); }
+}
+
+/* لحظة الحضن: الذراعين بتلتف */
+.bear-slot.girl.hugging .arm-left,
+.bear-slot.boy.hugging .arm-right {
+  animation: none !important;
+  transition: transform .8s cubic-bezier(.34,1.4,.64,1);
+}
+.bear-slot.girl.hugging .arm-left {
+  transform: rotate(-85deg) translate(-10px, -28px) !important;
+}
+.bear-slot.boy.hugging .arm-right {
+  transform: rotate(-85deg) translate(10px, -28px) !important;
+}
+
+/* ============================================================
+   الرسائل النهائية
+   ============================================================ */
+.messages {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 6px; margin-top: 4px;
+  min-height: 120px;
+  width: fit-content; max-width: min(92vw, 620px);
+}
+.msg {
+  margin: 0;
+  font-size: clamp(18px, 4.8vw, 28px);
+  font-weight: 800; line-height: 1.4;
+  opacity: 0;
+  transform: translateY(16px) scale(.96);
+  transition: opacity .8s ease, transform .8s cubic-bezier(.22,1,.36,1);
+}
+.msg.show { opacity: 1; transform: none; }
+.msg:nth-child(1) { color: #ff3d6e; }
+.msg:nth-child(2) { color: #e0559a; }
+.msg:nth-child(3) { color: #a94f9e; }
+
+.btn-again {
+  margin-top: 10px;
+  background: linear-gradient(180deg, #ff9dbb, #ff5f8f);
+  box-shadow: 0 6px 0 #d63a6c, 0 12px 26px rgba(255,95,143,.38);
+  opacity: 0; transform: translateY(14px); pointer-events: none;
+}
+.btn-again.show { opacity: 1; transform: none; pointer-events: auto; }
+.btn-again.show:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 0 #d63a6c, 0 14px 32px rgba(255,95,143,.6), 0 0 22px rgba(255,143,177,.7);
+}
+
+/* ============================================================
+   القلوب الطايرة
+   ============================================================ */
+.hearts-layer {
+  position: fixed; inset: 0;
+  pointer-events: none; z-index: 100;
+  overflow: hidden;
+}
+.float-heart {
+  position: fixed; bottom: -70px;
+  pointer-events: none;
+  animation: floatUp 5s linear forwards;
+  will-change: transform, opacity;
+}
+@keyframes floatUp {
+  0%   { transform: translateY(0) scale(.3) rotate(0deg); opacity: 0; }
+  10%  { opacity: .95; }
+  78%  { opacity: .9; }
+  100% { transform: translateY(-105vh) scale(1.15) rotate(var(--rot,20deg)); opacity: 0; }
+}
+
+@media (max-width: 420px) {
+  .btn { padding: 13px 30px; }
+  .btn-row { gap: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bear-svg, .bear-svg *, .float-heart, .hug-stage::before { animation: none !important; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="topbar">
+  <svg class="heart-svg" viewBox="0 0 32 30"><path d="M16 29S1.5 19.5 1.5 10.6C1.5 6 5.3 2.2 9.9 2.2c2.6 0 4.8 1.2 6.1 3.2 1.3-2 3.5-3.2 6.1-3.2 4.6 0 8.4 3.8 8.4 8.4C30.5 19.5 16 29 16 29z" fill="#ff4f7e"/></svg>
+  <span>A Special Question</span>
+  <svg class="heart-svg" viewBox="0 0 32 30"><path d="M16 29S1.5 19.5 1.5 10.6C1.5 6 5.3 2.2 9.9 2.2c2.6 0 4.8 1.2 6.1 3.2 1.3-2 3.5-3.2 6.1-3.2 4.6 0 8.4 3.8 8.4 8.4C30.5 19.5 16 29 16 29z" fill="#ff4f7e"/></svg>
+</div>
+
+<main class="stage">
+
+  <!-- ============ المشهد الأول ============ -->
+  <section class="scene active" id="sceneQuestion">
+    <div id="questionBear" class="mood-neutral"></div>
+    <h1 class="question">Will you be my Valentine? 🥺</h1>
+    <div class="btn-row">
+      <button class="btn btn-yes" id="yesBtn" type="button">
+        <svg viewBox="0 0 32 30"><path d="M16 29S1.5 19.5 1.5 10.6C1.5 6 5.3 2.2 9.9 2.2c2.6 0 4.8 1.2 6.1 3.2 1.3-2 3.5-3.2 6.1-3.2 4.6 0 8.4 3.8 8.4 8.4C30.5 19.5 16 29 16 29z" fill="#fff"/></svg>
+        <span>Yes</span>
+      </button>
+      <button class="btn btn-no" id="noBtn" type="button">
+        <svg viewBox="0 0 32 30"><path d="M16 29S1.5 19.5 1.5 10.6C1.5 6 5.3 2.2 9.9 2.2c2.6 0 4.8 1.2 6.1 3.2 1.3-2 3.5-3.2 6.1-3.2 4.6 0 8.4 3.8 8.4 8.4C30.5 19.5 16 29 16 29z" fill="#fff"/></svg>
+        <span id="noText">No</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ============ المشهد الثاني ============ -->
+  <section class="scene" id="sceneHug">
+    <div class="hug-stage" id="hugStage">
+      <div class="phone"></div>
+      <!-- ⭐ كلاس always-happy على الموفّر عشان الوش المبتسم يظهر دايمًا -->
+      <div class="bear-slot girl" id="girlSlot"><div class="mover always-happy" id="girlMover"></div></div>
+      <div class="bear-slot boy"  id="boySlot"><div class="mover always-happy" id="boyMover"></div></div>
+    </div>
+
+    <div class="messages" id="messagesEl">
+      <p class="msg">Yaaay! ❤️🥺</p>
+      <p class="msg">I love you so much! 💕</p>
+      <p class="msg">You are my favorite person in the world 🌹</p>
+    </div>
+
+    <button class="btn btn-again" id="againBtn" type="button">
+      <span>Again?</span>
+      <svg viewBox="0 0 32 30"><path d="M16 29S1.5 19.5 1.5 10.6C1.5 6 5.3 2.2 9.9 2.2c2.6 0 4.8 1.2 6.1 3.2 1.3-2 3.5-3.2 6.1-3.2 4.6 0 8.4 3.8 8.4 8.4C30.5 19.5 16 29 16 29z" fill="#fff"/></svg>
+    </button>
+  </section>
+
+</main>
+
+<div class="hearts-layer" id="heartsLayer"></div>
+
+<script>
+/* ============================================================
+   (A) مولّد الدبدوب
+   ============================================================ */
+function bearSVG(cfg) {
+  const isBoy = cfg.isBoy;
+
+  const fur     = isBoy ? '#c9945a' : '#ffffff';
+  const furDk   = isBoy ? '#a97442' : '#f2f2f2';
+  const belly   = isBoy ? '#e0bc8a' : '#fff0f5';
+  const earIn   = isBoy ? '#e0bc8a' : '#ffc8dc';
+  const cheek   = '#ffa8c4';
+  const line    = '#1a1a1a';
+
+  const HEART = 'M16 29S1.5 19.5 1.5 10.6C1.5 6 5.3 2.2 9.9 2.2c2.6 0 4.8 1.2 6.1 3.2 1.3-2 3.5-3.2 6.1-3.2 4.6 0 8.4 3.8 8.4 8.4C30.5 19.5 16 29 16 29z';
+
+  return `
+<svg class="bear-svg" viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+
+  <ellipse class="shadow" cx="100" cy="268" rx="62" ry="8" fill="#000"/>
+
+  <g class="leg leg-left">
+    <ellipse cx="72" cy="244" rx="24" ry="19" fill="${furDk}" stroke="${line}" stroke-width="3"/>
+  </g>
+  <g class="leg leg-right">
+    <ellipse cx="128" cy="244" rx="24" ry="19" fill="${furDk}" stroke="${line}" stroke-width="3"/>
+  </g>
+
+  <g class="body-group">
+    <ellipse cx="100" cy="198" rx="60" ry="60" fill="${fur}" stroke="${line}" stroke-width="3"/>
+    <ellipse cx="100" cy="208" rx="32" ry="34" fill="${belly}" opacity="${isBoy ? .75 : .85}"/>
+  </g>
+
+  <g class="arm arm-left">
+    <ellipse cx="38" cy="192" rx="16" ry="34" fill="${fur}" stroke="${line}" stroke-width="3"/>
+  </g>
+
+  <g class="arm arm-right">
+    <ellipse cx="162" cy="192" rx="16" ry="34" fill="${fur}" stroke="${line}" stroke-width="3"/>
+  </g>
+
+  <g class="head-group">
+
+    <g class="ear ear-left">
+      <circle cx="52" cy="52" r="28" fill="${fur}" stroke="${line}" stroke-width="3"/>
+      <circle cx="52" cy="52" r="14" fill="${earIn}"/>
+    </g>
+    <g class="ear ear-right">
+      <circle cx="148" cy="52" r="28" fill="${fur}" stroke="${line}" stroke-width="3"/>
+      <circle cx="148" cy="52" r="14" fill="${earIn}"/>
+    </g>
+
+    <circle class="head" cx="100" cy="110" r="72" fill="${fur}" stroke="${line}" stroke-width="3"/>
+
+    <ellipse class="cheek" cx="52"  cy="132" rx="15" ry="9" fill="${cheek}"/>
+    <ellipse class="cheek" cx="148" cy="132" rx="15" ry="9" fill="${cheek}"/>
+
+    <!-- الوجه المحايد -->
+    <g class="face face-neutral">
+      <circle class="eye" cx="80"  cy="108" r="6.5" fill="${line}"/>
+      <circle class="eye" cx="120" cy="108" r="6.5" fill="${line}"/>
+      <circle cx="82"  cy="105.5" r="2" fill="#fff"/>
+      <circle cx="122" cy="105.5" r="2" fill="#fff"/>
+      <ellipse cx="100" cy="128" rx="6" ry="4" fill="${line}"/>
+      <path d="M100 133 V139 M100 139 Q93 148 86 140 M100 139 Q107 148 114 140"
+            stroke="${line}" stroke-width="3" fill="none"
+            stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- الوجه الفرحان -->
+    <g class="face face-happy">
+      <path d="M71 110 Q80 99 89 110"   stroke="${line}" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <path d="M111 110 Q120 99 129 110" stroke="${line}" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <ellipse cx="100" cy="126" rx="6" ry="4" fill="${line}"/>
+      <path d="M81 138 Q100 168 119 138 Z" fill="${line}"/>
+      <path d="M90 147 Q100 162 110 147 Z" fill="#ff8fa8"/>
+    </g>
+
+    <!-- الوجه الحزين -->
+    <g class="face face-sad">
+      <path d="M71 114 Q80 104 89 114"   stroke="${line}" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <path d="M111 114 Q120 104 129 114" stroke="${line}" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <ellipse cx="100" cy="126" rx="6" ry="4" fill="${line}"/>
+      <path d="M88 150 Q100 140 112 150" stroke="${line}" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    </g>
+
+    <g class="tears">
+      <ellipse class="tear-drop" cx="76"  cy="120" rx="4" ry="6.5" fill="#7fc4ff"/>
+      <ellipse class="tear-drop" cx="124" cy="120" rx="4" ry="6.5" fill="#7fc4ff" style="animation-delay:.7s"/>
+    </g>
+
+    <g class="hearts-around">
+      <g transform="translate(8, 55) scale(.55)"><path d="${HEART}" fill="#ff4f7e"/></g>
+      <g transform="translate(162, 42) scale(.5)"><path d="${HEART}" fill="#ff8fb1"/></g>
+      <g transform="translate(0, 118) scale(.4)"><path d="${HEART}" fill="#ff5f8f"/></g>
+      <g transform="translate(180, 122) scale(.45)"><path d="${HEART}" fill="#ff3d6e"/></g>
+    </g>
+
+    ${isBoy ? '' : `
+    <g class="bow">
+      <path d="M52 30 L26 14 L26 46 Z" fill="#ff8fb1" stroke="${line}" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M52 30 L78 14 L78 46 Z" fill="#ff8fb1" stroke="${line}" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="52" cy="30" r="8" fill="#ff6f9c" stroke="${line}" stroke-width="3"/>
+    </g>`}
+
+  </g>
+</svg>`;
+}
+
+/* ============================================================
+   (B) تجهيز الدباديب
+   ============================================================ */
+const BOY_CFG  = { isBoy: true };
+const GIRL_CFG = { isBoy: false };
+
+document.getElementById('questionBear').innerHTML = bearSVG(BOY_CFG);
+document.getElementById('boyMover').innerHTML     = bearSVG(BOY_CFG);
+document.getElementById('girlMover').innerHTML    = bearSVG(GIRL_CFG);
+
+/* ============================================================
+   (C) العناصر
+   ============================================================ */
+const sceneQuestion = document.getElementById('sceneQuestion');
+const sceneHug      = document.getElementById('sceneHug');
+const questionBear  = document.getElementById('questionBear');
+const hugStage      = document.getElementById('hugStage');
+const boySlot       = document.getElementById('boySlot');
+const girlSlot      = document.getElementById('girlSlot');
+const yesBtn        = document.getElementById('yesBtn');
+const noBtn         = document.getElementById('noBtn');
+const againBtn      = document.getElementById('againBtn');
+const heartsLayer   = document.getElementById('heartsLayer');
+const msgEls        = Array.from(document.querySelectorAll('.msg'));
+const messagesEl    = document.getElementById('messagesEl');
+
+/* ============================================================
+   (D) نظام الحالة المزاجية
+   ============================================================ */
+function setMood(mood) {
+  questionBear.classList.remove('mood-neutral', 'mood-happy', 'mood-sad');
+  questionBear.classList.add('mood-' + mood);
+}
+
+function pointNear(x, y, r, margin) {
+  return x >= r.left - margin && x <= r.right + margin &&
+         y >= r.top  - margin && y <= r.bottom + margin;
+}
+
+function handlePointerMove(x, y) {
+  if (!sceneQuestion.classList.contains('active')) return;
+
+  const yesRect = yesBtn.getBoundingClientRect();
+  const noRect  = noBtn.getBoundingClientRect();
+
+  if (pointNear(x, y, noRect, 90))  { setMood('sad');     return; }
+  if (pointNear(x, y, yesRect, 90)) { setMood('happy');   return; }
+  setMood('neutral');
+}
+
+document.addEventListener('mousemove', function (e) {
+  handlePointerMove(e.clientX, e.clientY);
+});
+document.addEventListener('touchmove', function (e) {
+  if (e.touches.length) handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: true });
+document.addEventListener('touchstart', function (e) {
+  if (e.touches.length) handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: true });
+
+/* ============================================================
+   (E) زر No
+   ============================================================ */
+const NO_TEXTS = [
+  'Are you sure? 🥺',
+  'Think again 💔',
+  'Please? 🥺',
+  "Don't do this 😭",
+  "I'll cry... 🥺",
+  'Pretty please 🌹',
+  "You can't catch me!",
+  'Last chance 💗'
+];
+
+let noCount = 0;
+let lastX = -999, lastY = -999;
+
+function rectsOverlap(x, y, w, h, r, margin) {
+  return !(x + w + margin < r.left ||
+           x - margin     > r.right ||
+           y + h + margin < r.top ||
+           y - margin     > r.bottom);
+}
+
+function escapeNo() {
+  setMood('sad');
+
+  if (!noBtn.classList.contains('escaped')) {
+    const rect = noBtn.getBoundingClientRect();
+    noBtn.classList.add('escaped');
+    noBtn.style.left = rect.left + 'px';
+    noBtn.style.top  = rect.top  + 'px';
+  }
+
+  noCount++;
+  const newText = NO_TEXTS[(noCount - 1) % NO_TEXTS.length];
+  document.getElementById('noText').textContent =
+    newText.replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
+
+  const emojiMatch = newText.match(/[\u{1F300}-\u{1FAFF}]/u);
+  let emojiSpan = document.getElementById('noEmoji');
+  if (!emojiSpan) {
+    emojiSpan = document.createElement('span');
+    emojiSpan.id = 'noEmoji';
+    emojiSpan.style.fontFamily = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+    noBtn.appendChild(emojiSpan);
+  }
+  emojiSpan.textContent = emojiMatch ? emojiMatch[0] : '';
+
+  const textLen = document.getElementById('noText').textContent.length;
+  const base = window.innerWidth < 420 ? 16 : 19;
+  let fs = base;
+  if (textLen > 20) fs = base - 4;
+  else if (textLen > 15) fs = base - 2;
+  else if (textLen > 11) fs = base - 1;
+  noBtn.style.fontSize = fs + 'px';
+
+  const scale = Math.min(1 + noCount * 0.15, 1.9);
+  yesBtn.style.transform = 'scale(' + scale + ')';
+  yesBtn.style.animation = 'none';
+  void yesBtn.offsetWidth;
+  yesBtn.style.animation = 'yesPulse .45s ease';
+
+  noBtn.style.width = 'auto';
+  const w = noBtn.offsetWidth;
+  const h = noBtn.offsetHeight;
+  const pad = 14;
+  const maxX = Math.max(pad, window.innerWidth  - w - pad);
+  const maxY = Math.max(pad, window.innerHeight - h - pad);
+  const yesRect = yesBtn.getBoundingClientRect();
+
+  let x, y, tries = 0;
+  do {
+    x = pad + Math.random() * (maxX - pad);
+    y = pad + Math.random() * (maxY - pad);
+    tries++;
+  } while (tries < 30 &&
+           (rectsOverlap(x, y, w, h, yesRect, 40) ||
+            (Math.abs(x - lastX) < 90 && Math.abs(y - lastY) < 90)));
+
+  lastX = x; lastY = y;
+  noBtn.style.left = x + 'px';
+  noBtn.style.top  = y + 'px';
+
+  noBtn.style.animation = 'none';
+  void noBtn.offsetWidth;
+  noBtn.style.animation = 'noPop .42s ease';
+}
+
+noBtn.addEventListener('mouseenter', escapeNo);
+noBtn.addEventListener('click', function (e) { e.preventDefault(); escapeNo(); });
+noBtn.addEventListener('touchstart', function (e) { e.preventDefault(); escapeNo(); }, { passive: false });
+
+window.addEventListener('resize', function () {
+  if (!noBtn.classList.contains('escaped')) return;
+  const w = noBtn.offsetWidth  || 130;
+  const h = noBtn.offsetHeight || 56;
+  const pad = 14;
+  let x = parseFloat(noBtn.style.left) || pad;
+  let y = parseFloat(noBtn.style.top)  || pad;
+  x = Math.min(Math.max(pad, x), Math.max(pad, window.innerWidth  - w - pad));
+  y = Math.min(Math.max(pad, y), Math.max(pad, window.innerHeight - h - pad));
+  noBtn.style.left = x + 'px';
+  noBtn.style.top  = y + 'px';
+});
+
+/* ============================================================
+   (F) القلوب الطايرة
+   ============================================================ */
+const HEART_COLORS = ['#ff5f8f', '#ff8fb1', '#ffb3c9', '#ff3d6e', '#ffd0dd', '#ff7aa2'];
+const HEART_PATH = 'M16 29S1.5 19.5 1.5 10.6C1.5 6 5.3 2.2 9.9 2.2c2.6 0 4.8 1.2 6.1 3.2 1.3-2 3.5-3.2 6.1-3.2 4.6 0 8.4 3.8 8.4 8.4C30.5 19.5 16 29 16 29z';
+
+let heartTimer = null;
+
+function spawnHeart() {
+  const el    = document.createElement('div');
+  const size  = 14 + Math.random() * 22;
+  const color = HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)];
+  el.className = 'float-heart';
+  el.style.width  = size + 'px';
+  el.style.height = size + 'px';
+  el.style.left   = (4 + Math.random() * 92) + 'vw';
+  el.style.animationDuration = (4 + Math.random() * 2.8) + 's';
+  el.style.setProperty('--rot', (Math.random() * 70 - 35) + 'deg');
+  el.innerHTML = '<svg viewBox="0 0 32 30" width="100%" height="100%"><path d="' + HEART_PATH + '" fill="' + color + '"/></svg>';
+  heartsLayer.appendChild(el);
+  setTimeout(function () { el.remove(); }, 7500);
+}
+
+function startHearts() {
+  if (heartTimer) return;
+  for (let i = 0; i < 6; i++) setTimeout(spawnHeart, i * 140);
+  heartTimer = setInterval(spawnHeart, 300);
+}
+function stopHearts() {
+  if (heartTimer) { clearInterval(heartTimer); heartTimer = null; }
+  heartsLayer.innerHTML = '';
+}
+
+/* ============================================================
+   (G) مشهد الحضن
+   ============================================================ */
+let timers = [];
+function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+function startHugScene() {
+  clearTimers();
+
+  hugStage.classList.remove('hug');
+  boySlot.classList.remove('out', 'walking', 'hugging');
+  girlSlot.classList.remove('shown', 'hugging');
+  msgEls.forEach(function (m) { m.classList.remove('show'); });
+  againBtn.classList.remove('show');
+
+  sceneQuestion.classList.remove('active');
+  sceneHug.classList.add('active');
+
+  /* 1) الدبدوبة تظهر */
+  later(function () { girlSlot.classList.add('shown'); }, 350);
+
+  /* 2) الدبدوب يطلع من الفون */
+  later(function () { boySlot.classList.add('out'); }, 1100);
+
+  /* 3) الدبدوب يمشي ناحية الدبدوبة */
+  later(function () { boySlot.classList.add('walking'); }, 2700);
+
+  /* 4) لحظة الحضن */
+  later(function () {
+    boySlot.classList.remove('walking');
+    boySlot.classList.add('hugging');
+    girlSlot.classList.add('hugging');
+    hugStage.classList.add('hug');
+  }, 4200);
+
+  /* 5) القلوب والرسائل */
+  later(startHearts, 4300);
+  later(function () { msgEls[0].classList.add('show'); }, 4500);
+  later(function () { msgEls[1].classList.add('show'); }, 5300);
+  later(function () { msgEls[2].classList.add('show'); }, 6100);
+  later(function () { againBtn.classList.add('show');  }, 6900);
+  later(updateGlowSize, 7300);
+}
+
+yesBtn.addEventListener('click', startHugScene);
+
+/* ============================================================
+   (H) زر Again
+   ============================================================ */
+function resetAll() {
+  clearTimers();
+  stopHearts();
+
+  sceneHug.classList.remove('active');
+  hugStage.classList.remove('hug');
+  boySlot.classList.remove('out', 'walking', 'hugging');
+  girlSlot.classList.remove('shown', 'hugging');
+  msgEls.forEach(function (m) { m.classList.remove('show'); });
+  againBtn.classList.remove('show');
+
+  noBtn.classList.remove('escaped');
+  noBtn.removeAttribute('style');
+  document.getElementById('noText').textContent = 'No';
+  const emojiSpan = document.getElementById('noEmoji');
+  if (emojiSpan) emojiSpan.textContent = '';
+  noCount = 0; lastX = -999; lastY = -999;
+  yesBtn.style.transform = '';
+  yesBtn.style.animation = '';
+  setMood('neutral');
+
+  sceneQuestion.classList.add('active');
+}
+againBtn.addEventListener('click', resetAll);
+
+/* ============================================================
+   (I) حجم دائرة التوهج
+   ============================================================ */
+function updateGlowSize() {
+  if (!messagesEl || !hugStage) return;
+  const textWidth = messagesEl.offsetWidth || 320;
+  const size = Math.min(Math.max(textWidth * 1.25, 260), 520);
+  hugStage.style.setProperty('--glow-size', size + 'px');
+}
+updateGlowSize();
+window.addEventListener('resize', updateGlowSize);
+if ('ResizeObserver' in window) {
+  new ResizeObserver(updateGlowSize).observe(messagesEl);
+}
+
+document.addEventListener('touchmove', function (e) {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+</script>
+
+</body>
+</html>
